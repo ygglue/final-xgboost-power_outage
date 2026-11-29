@@ -9,6 +9,11 @@ A 'date' column is passed through if present.
 Output: the input identifiers plus
     outage_probability   calibrated probability of an outage that day
     alert                1 if outage_probability >= the model's alert threshold
+    risk_level           Low (< 5%), Medium (5% to the alert threshold), High (>= alert threshold)
+
+The risk levels are an illustrative grouping for presentation, not part of the evaluated
+model. On the 2026 test set the observed outage rates were: Low 1.3% (2,310 days),
+Medium 2.8% (107 days), High 32.9% (85 days).
 
 Usage:
     python predict.py input.csv predictions.csv
@@ -57,6 +62,15 @@ def predict(frame, card, models):
     return 1 / (1 + np.exp(-z))
 
 
+LOW_CUTOFF = 0.05
+
+
+def risk_level(prob, threshold):
+    """Low below 5%, High at or above the alert threshold, Medium in between."""
+    prob = np.asarray(prob)
+    return np.where(prob >= threshold, "High", np.where(prob >= LOW_CUTOFF, "Medium", "Low"))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("input")
@@ -72,8 +86,11 @@ def main():
     out = frame[keep].copy()
     out["outage_probability"] = prob
     out["alert"] = (prob >= th).astype(int)
+    out["risk_level"] = risk_level(prob, th)
     out.to_csv(args.output, index=False)
+    counts = out["risk_level"].value_counts()
     print(f"Scored {len(out)} rows, {int(out['alert'].sum())} alerts at threshold {th:.4f} -> {args.output}")
+    print("Risk levels: " + ", ".join(f"{k} {int(counts.get(k, 0))}" for k in ["High", "Medium", "Low"]))
 
 
 if __name__ == "__main__":

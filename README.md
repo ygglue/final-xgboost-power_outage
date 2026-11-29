@@ -38,7 +38,19 @@ python predict.py new_days.csv predictions.csv
 Results are deterministic (fixed seeds). `python train.py --quick` runs a fast smoke test.
 
 `predict.py` expects a CSV with the 66 feature columns from `data/feature_dictionary.csv` and writes
-`outage_probability` and `alert` per row. `--threshold` overrides the alert threshold.
+`outage_probability`, `alert` and `risk_level` per row. `--threshold` overrides the alert threshold.
+Risk levels are an illustrative grouping, not part of the evaluated model: Low below 5%, High at or
+above the alert threshold, Medium in between (2026 observed outage rates 1.3%, 2.8% and 32.9%).
+
+**Web demo.** `python app/server.py`, then open http://localhost:8000. Pick a date to see each recloser's
+probability, risk level, recorded outcome and top three reasons. The barangay map uses
+`app/data/barangays.geojson` (66 Puerto Princesa barangays, PSGC as of 31 Dec 2023, from
+[faeldon/philippines-json-maps](https://github.com/faeldon/philippines-json-maps), file
+`latest/geojson/municities/medres/bgysubmuns-municity-1731500000.0.01.json`). Barangays are coloured
+from `app/data/recloser_barangays.csv`, converted from `recloser_barangay_proxy_mapping.csv` (33 links,
+9 reclosers, 24 barangays; "(Pob.)" removed to match the boundary names). These links are a proxy
+inferred from outage advisories, not an official PALECO feeder map. A barangay linked to several
+reclosers takes the highest probability among them.
 
 ## Method
 

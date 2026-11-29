@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outage Risk, Puerto Princesa</title>
+<script>
+  // Blueprint (dark) is the default; a saved choice wins. Applied before paint to avoid a flash.
+  try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<style>
+  /* Blueprint: the default, dark theme */
+  :root {
+    --base: #0d3554; --grid: rgba(190, 222, 245, .055); --grid-major: rgba(190, 222, 245, .11);
+    --panel: #0a2942; --panel-2: #0c2f4b; --ink: #e9f2f9; --muted: #9fb9cd; --rule: rgba(190, 222, 245, .16);
+    --hover: rgba(190, 222, 245, .07); --picked: rgba(190, 222, 245, .13);
+    --land: rgba(190, 222, 245, .05); --line: rgba(205, 230, 250, .55); --line-soft: rgba(205, 230, 250, .22);
+    --low: #2f9e84; --medium: #f2c230; --high: #ff5a3c; --hatch: rgba(10, 41, 66, .55); --track: rgba(190, 222, 245, .12);
+    --low-text: #63d0b1; --medium-text: #f5cf55; --high-text: #ff7d63;
+    --control: #9fd3f0; --block: rgba(10, 41, 66, .94); --tip-bg: #e9f2f9; --tip-ink: #0a2942;
+    --font: "Bahnschrift", "DIN Alternate", "Segoe UI", Arial, sans-serif;
+    --narrow: "Bahnschrift SemiCondensed", "Bahnschrift", "DIN Condensed", "Arial Narrow", sans-serif;
+    color-scheme: dark;
+  }
+  /* Drafting sheet: the light theme */
+  :root[data-theme="light"] {
+    --base: #e6eef3; --grid: rgba(22, 64, 99, .055); --grid-major: rgba(22, 64, 99, .1);
+    --panel: #f6f9fb; --panel-2: #eef3f7; --ink: #123450; --muted: #5a7489; --rule: #d2dde6;
+    --hover: rgba(18, 52, 80, .05); --picked: rgba(18, 52, 80, .09);
+    --land: #fbfdfe; --line: #6f8ea6; --line-soft: #b3c6d4;
+    --low: #9fd4bf; --medium: #efb81a; --high: #e2432b; --hatch: rgba(255, 255, 255, .45); --track: #dfe7ed;
+    --low-text: #23745d; --medium-text: #9a6b00; --high-text: #c93a24;
+    --control: #1d5d86; --block: rgba(251, 253, 254, .96); --tip-bg: #123450; --tip-ink: #fff;
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--base); color: var(--ink); font: 400 15px/1.45 var(--font); }
+  button, select, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--control); outline-offset: 2px; }
+  select option, select optgroup { background: var(--panel); color: var(--ink); }
+
+  .app { display: grid; grid-template-columns: 372px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100vh; }
+  .app > .panel { grid-column: 1; grid-row: 1; }
+  .app > .map { grid-column: 2; grid-row: 1; }
+
+  /* ---------- side panel ---------- */
+  .panel { background: var(--panel); border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px 12px; }
+  .brand { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; color: var(--muted);
+           padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+  .brand b { color: var(--ink); font-weight: 600; font-size: 14px; }
+
+  .day { display: grid; grid-template-columns: 32px 1fr 32px; align-items: center; gap: 6px; margin: 14px -4px 0; }
+  .day .arrow { height: 40px; border: 0; border-radius: 4px; background: none; cursor: pointer; font-size: 24px; line-height: 1; color: var(--muted); }
+  .day .arrow:hover { background: var(--hover); color: var(--ink); }
+  .when { position: relative; text-align: center; border: 0; background: none; padding: 2px 0; cursor: pointer; border-radius: 4px; }
+  .when:hover { background: var(--hover); }
+  .when .d { display: block; font-family: var(--narrow); font-size: 36px; line-height: 1.05; font-weight: 600; letter-spacing: -0.01em; }
+  .when .w { display: block; font-size: 13px; color: var(--muted); }
+  .when input { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+  .examples { width: 100%; height: 34px; margin-top: 10px; border: 1px solid var(--rule); border-radius: 4px; background: var(--panel-2);
+              padding: 0 10px; cursor: pointer; color: var(--muted); }
+  .examples:hover { border-color: var(--control); color: var(--ink); }
+
+  .verdict { margin-top: 18px; }
+  .verdict h1 { margin: 0; font-size: 22px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }
+  .verdict p { margin: 3px 0 0; color: var(--muted); font-size: 14px; }
+  .meter { display: flex; gap: 3px; height: 12px; margin-top: 12px; }
+  .meter span { flex: 1; }
+  .meter span.High { background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--hatch) 3px 5px); }
+
+  .list { margin-top: 16px; }
+  .list .head { display: grid; grid-template-columns: minmax(0, 1fr) 100px 56px; gap: 12px; font-size: 12px; color: var(--muted); padding: 0 0 4px; }
+  .list .head span:nth-child(2) { position: relative; }
+  .list .head span:nth-child(2) b { position: absolute; left: var(--th); transform: translateX(-50%); font-weight: 400; white-space: nowrap; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) 100px 56px; align-items: center; gap: 12px; padding: 6px 8px; margin: 0 -8px;
+         border: 0; border-radius: 4px; background: none; text-align: left; cursor: pointer; width: calc(100% + 16px); }
+  .row:hover { background: var(--hover); }
+  .row[aria-pressed="true"] { background: var(--picked); }
+  .row:focus-visible { outline: none; background: var(--picked); }
+  .row .nm { font-weight: 500; }
+  .row[aria-pressed="true"] .nm { font-weight: 700; }
+  .row .o { margin-left: 8px; font-size: 12px; color: var(--muted); }
+  .row .p { font-family: var(--narrow); font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+  .row .track { position: relative; height: 6px; background: var(--track); }
+  .row .track i { position: absolute; left: 0; top: 0; bottom: 0; }
+  .row .track::after { content: ""; position: absolute; left: var(--th); top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+
+  .foot { display: flex; align-items: center; gap: 8px; padding: 10px 24px 14px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--muted); }
+  .foot .spacer { flex: 1; }
+  .foot button { height: 30px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 4px; background: none; cursor: pointer; color: var(--ink); }
+  .foot button:hover { border-color: var(--control); }
+
+  /* ---------- map on a drafting grid ---------- */
+  .map { position: relative; min-height: 0; overflow: hidden; background-color: var(--base);
+         background-image:
+           linear-gradient(var(--grid-major) 1px, transparent 1px), linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+           linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+         background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px; }
+  .map svg.geo { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none; }
+  .map svg.dragging { cursor: grabbing; }
+  .map path { fill: var(--land); stroke: var(--line-soft); stroke-width: .8; vector-effect: non-scaling-stroke; }
+  .map path.linked { stroke: var(--line); stroke-width: 1.1; cursor: pointer; }
+  .map path.linked:hover { filter: brightness(1.12); }
+  .map path.on { stroke: var(--ink); stroke-width: 2.6; }
+  .map .lbl { fill: #ffffff; stroke: rgba(10, 41, 66, .85); paint-order: stroke; stroke-linejoin: round;
+              font-family: var(--font); font-weight: 600; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+
+  .float { position: absolute; background: var(--block); border: 1px solid var(--line-soft); }
+  .legend { left: 18px; top: 18px; display: flex; gap: 14px; padding: 7px 12px; font-size: 13px; color: var(--muted); }
+  .legend i { display: inline-block; width: 14px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+  .legend i.High { background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--hatch) 3px 5px); }
+  .zoomctl { right: 18px; top: 18px; display: flex; flex-direction: column; }
+  .zoomctl button { width: 36px; height: 34px; border: 0; background: none; cursor: pointer; font-size: 18px; line-height: 1; }
+  .zoomctl button + button { border-top: 1px solid var(--line-soft); }
+  .zoomctl button:hover { color: var(--control); }
+  .views { left: 18px; bottom: 18px; display: flex; }
+  .views button { height: 30px; padding: 0 12px; border: 0; background: none; cursor: pointer; font-size: 13px; color: var(--muted); }
+  .views button + button { border-left: 1px solid var(--line-soft); }
+  .views button[aria-pressed="true"] { color: var(--ink); font-weight: 600; background: var(--picked); }
+  .north { position: absolute; right: 18px; top: 134px; width: 36px; color: var(--muted); text-align: center; font-size: 12px; font-weight: 600; }
+  .north svg { display: block; width: 36px; height: 36px; }
+  .scale { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); font-size: 12px; color: var(--muted); text-align: center; }
+  .scale .bar { height: 6px; border: 1px solid var(--muted); border-top: 0; margin-top: 2px; }
+
+  /* Title block: the explanation, drawn like the corner block of an engineering drawing */
+  .why { grid-column: 2; grid-row: 1; align-self: end; justify-self: end; z-index: 2; width: 350px; margin: 0 18px 18px 0;
+         background: var(--block); border: 1px solid var(--line); font-size: 14px; }
+  .why .tb { display: grid; grid-template-columns: 96px 1fr; }
+  .why .tb > * { padding: 6px 10px; border-bottom: 1px solid var(--line-soft); }
+  .why .tb > :nth-child(odd) { color: var(--muted); font-size: 12px; border-right: 1px solid var(--line-soft); display: flex; align-items: center; }
+  .why .big { font-family: var(--narrow); font-size: 24px; font-weight: 600; line-height: 1.1; }
+  .why .lvl { font-size: 13px; font-weight: 600; margin-left: 8px; }
+  .why ul { list-style: none; margin: 0; padding: 8px 10px; display: grid; gap: 3px; border-bottom: 1px solid var(--line-soft); }
+  .why li { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; }
+  .why .up { color: var(--high-text); } .why .dn { color: var(--low-text); }
+  .why .v { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .why .areas { padding: 6px 10px; font-size: 12px; color: var(--muted); }
+  .why .fold { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border: 1px solid var(--line-soft); background: var(--block);
+               cursor: pointer; font-size: 16px; line-height: 1; color: var(--muted); }
+  .why .fold:hover { color: var(--ink); border-color: var(--line); }
+  .why { position: relative; }
+  .why.min ul, .why.min .areas, .why.min .tb > :nth-child(n+5) { display: none; }
+  .why.min .tb > :nth-child(3), .why.min .tb > :nth-child(4) { border-bottom: 0; }
+  .map .bolt { fill: #ffd84d; stroke: #0a2942; stroke-width: 1.2; stroke-linejoin: round; pointer-events: none; }
+
+  dialog { border: 1px solid var(--line); border-radius: 0; padding: 22px 24px; max-width: 520px; color: var(--ink); background: var(--panel); }
+  dialog::backdrop { background: rgba(0, 0, 0, .5); }
+  dialog h3 { margin: 0 0 8px; font-size: 18px; }
+  dialog p { margin: 0 0 10px; color: var(--muted); }
+  dialog button { height: 34px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--control); color: var(--panel); cursor: pointer; }
+  .tip { position: fixed; pointer-events: none; background: var(--tip-bg); color: var(--tip-ink); font-size: 13px;
+         padding: 5px 8px; display: none; z-index: 5; }
+
+  @media (max-width: 860px) {
+    .app { display: flex; flex-direction: column; height: auto; }
+    .panel { border-right: 0; border-bottom: 1px solid var(--rule); }
+    .scroll { overflow: visible; padding: 16px 16px 8px; }
+    .foot { padding: 10px 16px 12px; }
+    .map { height: 62vh; flex: none; }
+    .legend { left: 10px; top: 10px; gap: 10px; }
+    .zoomctl { right: 10px; top: 52px; }
+    .north { right: 10px; top: 166px; }
+    .views { left: 10px; bottom: 10px; }
+    .scale { left: auto; right: 10px; transform: none; bottom: 12px; }
+    .why { width: auto; margin: 12px 16px 20px; align-self: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="panel">
+    <div class="scroll">
+      <div class="brand"><b>Recloser outage risk</b><span>Puerto Princesa City</span></div>
+
+      <div class="day">
+        <button class="arrow" id="prev" aria-label="Previous day">&#8249;</button>
+        <button class="when" id="when" aria-label="Choose date">
+          <span class="d" id="d"></span><span class="w" id="w"></span>
+          <input type="date" id="date" tabindex="-1" aria-hidden="true">
+        </button>
+        <button class="arrow" id="next" aria-label="Next day">&#8250;</button>
+      </div>
+      <select class="examples" id="examples" aria-label="Example days">
+        <option value="">Jump to an example day</option>
+        <optgroup label="Warnings that came true">
+          <option value="2026-08-11">11 Aug: Mendoza warned at 82%, outage</option>
+          <option value="2026-04-07">7 Apr: 2 warnings, both had outages</option>
+          <option value="2026-09-17">17 Sep: Kalikasan warned at 61%, outage</option>
+          <option value="2026-08-31">31 Aug: 3 outages, 2 were warned</option>
+        </optgroup>
+        <optgroup label="Warnings with no outage">
+          <option value="2026-05-01">1 May: 3 warned (Mendoza 84%), no outage</option>
+          <option value="2026-06-01">1 Jun: 8 of 9 warned, no outage</option>
+        </optgroup>
+        <optgroup label="Outages the model missed">
+          <option value="2026-09-15">15 Sep: Penro outage at 0.2%</option>
+          <option value="2026-07-09">9 Jul: 6 warned, but the outage was Piltel at 9%</option>
+        </optgroup>
+        <optgroup label="Quiet day">
+          <option value="2026-01-10">10 Jan: all near 0%, no outage</option>
+        </optgroup>
+      </select>
+
+      <section class="verdict">
+        <h1 id="headline">Loading</h1>
+        <p id="subline"></p>
+      </section>
+
+      <section class="list" aria-label="Reclosers, highest risk first">
+        <div class="head"><span>Recloser</span><span><b>Warning <span class="th"></span></b></span><span></span></div>
+        <div id="rows"></div>
+      </section>
+    </div>
+    <div class="foot">
+      <span id="period"></span>
+      <span class="spacer"></span>
+      <button id="theme">Drafting</button>
+      <button id="help">How to read</button>
+    </div>
+  </aside>
+
+  <section class="map" id="map" aria-label="Map of barangays coloured by outage risk"></section>
+  <section class="why" id="why" aria-live="polite"></section>
+</div>
+
+<dialog id="about" aria-labelledby="about-title">
+  <h3 id="about-title">How to read this</h3>
+  <p>Each recloser gets a calibrated outage probability for the day. Low is under 5%, Medium is 5% to <span class="th"></span>,
+    High is <span class="th"></span> or more, the model's warning level, marked by the tick on each bar. High areas are hatched.
+    On the 2026 test days, outages happened on 1.3% of Low, 2.8% of Medium and 32.9% of High recloser-days. High means likely, not certain.</p>
+  <p>Barangays take the colour of their highest-risk linked recloser. Links come from outage advisories, not an official
+    PALECO feeder map. Days before 2026 trained the model; 2026 days were held out for testing.</p>
+  <p>Scroll the map to zoom, drag to move, click a barangay to see its recloser. Left and right arrow keys change the day.
+    Barangay boundaries: PSGC 2023, from faeldon/philippines-json-maps.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<div class="tip" id="tip"></div>
+
+<script>
+const FILL = { Low: 'var(--low)', Medium: 'var(--medium)', High: 'var(--high)' };
+const MAPFILL = { Low: 'var(--low)', Medium: 'var(--medium)', High: 'url(#hatch)' };
+const TEXT = { Low: 'var(--low-text)', Medium: 'var(--medium-text)', High: 'var(--high-text)' };
+const KEYS = ['adm4_en', 'barangay', 'name', 'NAME_3', 'ADM4_EN', 'brgy_name', 'BRGY_NAME'];
+let DATES = [], MAP = null, DAY = null, PICK = null, GEO = null, VB = null, FOLDED = false;
+const BOLT = 'M2 -9 -5 1 -0.5 1 -2 9 5 -1 0.5 -1Z';
+const $ = (id) => document.getElementById(id);
+const pct = (p) => (p * 100).toFixed(1) + '%';
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const nice = (s) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+const asDate = (d) => new Date(d + 'T00:00:00');
+
+// ---------- theme: Blueprint (default) or Drafting ----------
+const isDrafting = () => document.documentElement.dataset.theme === 'light';
+function paintTheme() {
+  $('theme').textContent = isDrafting() ? 'Blueprint' : 'Drafting';
+  $('theme').setAttribute('aria-label', isDrafting() ? 'Switch to dark blueprint theme' : 'Switch to light drafting theme');
+}
+$('theme').onclick = () => {
+  if (isDrafting()) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = 'light';
+  try { localStorage.setItem('theme', isDrafting() ? 'light' : 'dark'); } catch (e) {}
+  paintTheme();
+};
+paintTheme();
+
+// ---------- data and side panel ----------
+function reason(x) {
+  const m = x.feature.match(/^(.*?)\s*\((.*)\)$/);
+  const unit = m ? m[2] : '';
+  const v = Math.abs(x.value) >= 10 ? Math.round(x.value) : x.value;
+  const val = /ratio/.test(unit) ? v + '×' : unit === '%' ? v + '%' : unit === 'C' ? v + '°C' : unit ? v + ' ' + unit : v;
+  return { label: (m ? m[1] : x.feature).replace(/ vs usual high$/, ' vs usual high days'), val };
+}
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+async function show(date, keepPick) {
+  try { DAY = await getJSON('/api/day?date=' + date); }
+  catch (e) { $('headline').textContent = 'No data for this date'; $('subline').textContent = 'Choose a day from 31 Aug 2022 to 5 Oct 2026.'; return; }
+  const dt = asDate(date);
+  $('date').value = date;
+  $('examples').value = '';
+  $('d').textContent = dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  $('w').textContent = dt.toLocaleDateString('en-GB', { weekday: 'long' });
+  $('period').textContent = date >= '2026-01-01' ? 'Held-out test day' : 'Training day';
+  document.querySelectorAll('.th').forEach((el) => (el.textContent = pct(DAY.threshold)));
+  document.documentElement.style.setProperty('--th', (DAY.threshold * 100) + '%');
+
+  const n = { High: 0, Medium: 0, Low: 0 };
+  DAY.reclosers.forEach((r) => n[r.risk]++);
+  const outs = DAY.reclosers.filter((r) => r.outcome).length;
+  $('headline').textContent = n.High === 0 ? 'No recloser at high risk' : `${n.High} of 9 reclosers at high risk`;
+  $('subline').textContent = [n.Medium ? `${n.Medium} medium` : '', outs ? `${outs} outage${outs > 1 ? 's' : ''} recorded` : 'No outage recorded']
+    .filter(Boolean).join(', ') + '.';
+
+  if (!keepPick || !DAY.reclosers.some((r) => r.recloser === PICK)) PICK = DAY.reclosers[0].recloser;
+  drawRows();
+  drawWhy();
+  paintMap();
+}
+
+function drawRows() {
+  $('rows').innerHTML = DAY.reclosers.map((r) => `
+    <button class="row" data-rc="${esc(r.recloser)}" aria-pressed="${r.recloser === PICK}">
+      <span class="nm">${esc(nice(r.recloser))}${r.outcome ? '<span class="o">outage</span>' : ''}</span>
+      <span class="track"><i style="width:${Math.max(2, r.probability * 100)}%;background:${FILL[r.risk]}"></i></span>
+      <span class="p" style="color:${TEXT[r.risk]}">${pct(r.probability)}</span>
+    </button>`).join('');
+  $('rows').querySelectorAll('.row').forEach((b) => (b.onclick = () => select(b.dataset.rc)));
+}
+
+function drawWhy() {
+  const r = DAY.reclosers.find((x) => x.recloser === PICK);
+  const areas = (MAP && MAP.coverage || []).filter((c) => c.recloser.toUpperCase() === r.recloser.toUpperCase()).map((c) => c.barangay);
+  $('why').innerHTML = `
+    <div class="tb">
+      <span>Recloser</span><span><b>${esc(nice(r.recloser))}</b></span>
+      <span>Probability</span><span><span class="big" style="color:${TEXT[r.risk]}">${pct(r.probability)}</span><span class="lvl" style="color:${TEXT[r.risk]}">${r.risk}</span></span>
+      <span>Recorded</span><span>${r.outcome ? 'Outage' : 'No outage'}</span>
+    </div>
+    <ul>${r.reasons.map((x) => { const t = reason(x); const up = x.effect === 'raises'; return `
+      <li><span class="${up ? 'up' : 'dn'}" aria-label="${up ? 'raises' : 'lowers'} risk">${up ? '&#8593;' : '&#8595;'}</span>
+      <span>${esc(t.label)}</span><span class="v">${esc(t.val)}</span></li>`; }).join('')}</ul>
+    ${areas.length ? `<div class="areas">Covers ${esc(areas.join(', '))}</div>` : ''}
+    <button class="fold" id="fold" aria-expanded="${!FOLDED}" aria-label="${FOLDED ? 'Show details' : 'Hide details'}">${FOLDED ? '+' : '&minus;'}</button>`;
+  $('why').classList.toggle('min', FOLDED);
+  $('fold').onclick = () => { FOLDED = !FOLDED; drawWhy(); };
+}
+
+function select(rc) {
+  PICK = rc;
+  $('rows').querySelectorAll('.row').forEach((b) => b.setAttribute('aria-pressed', b.dataset.rc === rc));
+  drawWhy();
+  highlight();
+}
+
+// ---------- map: plain SVG with zoom, pan, north arrow and scale bar ----------
+function rings(g) { return g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []; }
+function nameOf(p) { for (const k of KEYS) if (p[k] != null) return String(p[k]); return ''; }
+
+function buildMap() {
+  if (!MAP || !MAP.available) { $('map').innerHTML = '<p style="padding:24px;color:var(--muted)">Map file missing: app/data/barangays.geojson</p>'; return; }
+  const feats = MAP.geojson.features;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  feats.forEach((f) => rings(f.geometry).forEach((poly) => poly.forEach((ring) => ring.forEach(([x, y]) => {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }))));
+  const k = Math.cos(((y0 + y1) / 2) * Math.PI / 180);
+  const W = 1000, H = Math.round(W * (y1 - y0) / ((x1 - x0) * k));
+  const kmPerUnit = ((x1 - x0) * 111.32 * k) / W;
+  const px = (x) => ((x - x0) / (x1 - x0)) * W, py = (y) => ((y1 - y) / (y1 - y0)) * H;
+  const covered = new Set(MAP.coverage.map((c) => c.barangay.toUpperCase()));
+  let cx0 = Infinity, cx1 = -Infinity, cy0 = Infinity, cy1 = -Infinity;
+  // Each barangay's largest polygon is its mainland part. Smaller detached parts (offshore islets)
+  // are drawn separately and never coloured, because the recloser links cover the mainland grid.
+  const area = (ring) => Math.abs(ring.reduce((s, [x, y], i) => { const [u, v] = ring[(i + 1) % ring.length]; return s + x * v - u * y; }, 0)) / 2;
+  const toD = (poly) => poly.map((ring) => 'M' + ring.map(([x, y]) => px(x).toFixed(1) + ',' + py(y).toFixed(1)).join('L') + 'Z').join('');
+  const items = feats.flatMap((f) => {
+    const name = nameOf(f.properties);
+    const polys = rings(f.geometry);
+    const main = polys.reduce((a, b) => (area(b[0]) > area(a[0]) ? b : a));
+    if (covered.has(name.toUpperCase())) main.forEach((ring) => ring.forEach(([x, y]) => {
+      cx0 = Math.min(cx0, px(x)); cx1 = Math.max(cx1, px(x)); cy0 = Math.min(cy0, py(y)); cy1 = Math.max(cy1, py(y));
+    }));
+    const rest = polys.filter((p) => p !== main);
+    // Label anchor: area-weighted centroid of the mainland outline, plus its size, in map units.
+    let label = null;
+    if (covered.has(name.toUpperCase())) {
+      const ring = main[0].map(([x, y]) => [px(x), py(y)]);
+      let a = 0, lx = 0, ly = 0;
+      ring.forEach(([x, y], i) => { const [u, v] = ring[(i + 1) % ring.length]; const c = x * v - u * y; a += c; lx += (x + u) * c; ly += (y + v) * c; });
+      const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+      label = { x: lx / (3 * a), y: ly / (3 * a), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    }
+    return [{ name, d: toD(main), island: false, label }].concat(rest.length ? [{ name, d: rest.map(toD).join(''), island: true }] : []);
+  });
+  const pad = 0.12;
+  const cover = isFinite(cx0) ? { x: cx0 - (cx1 - cx0) * pad, y: cy0 - (cy1 - cy0) * pad, w: (cx1 - cx0) * (1 + 2 * pad), h: (cy1 - cy0) * (1 + 2 * pad) } : null;
+  const city = { x: -W * 0.03, y: -H * 0.03, w: W * 1.06, h: H * 1.06 };
+  GEO = { W, H, items, kmPerUnit, home: cover || city };
+  VB = { ...GEO.home };
+  $('map').innerHTML = `
+    <svg class="geo" id="svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Barangays coloured by outage risk">
+      <defs>
+        <pattern id="hatch" patternUnits="userSpaceOnUse" width="7" height="7" patternTransform="rotate(45)">
+          <rect width="7" height="7" fill="var(--high)"></rect><rect width="2.5" height="7" fill="var(--hatch)"></rect>
+        </pattern>
+      </defs>
+      ${items.map((it, i) => `<path data-i="${i}" d="${it.d}"></path>`).join('')}
+      <g id="labels">${items.filter((it) => it.label).map((it) =>
+        `<text class="lbl" x="${it.label.x.toFixed(1)}" y="${it.label.y.toFixed(1)}" data-w="${it.label.w.toFixed(1)}" data-h="${it.label.h.toFixed(1)}">${esc(it.name)}</text>`).join('')}</g>
+      <g id="marks">${items.filter((it) => it.label).map((it) =>
+        `<path class="bolt" d="${BOLT}" data-name="${esc(it.name.toUpperCase())}" data-x="${it.label.x.toFixed(1)}" data-y="${it.label.y.toFixed(1)}" style="display:none"></path>`).join('')}</g>
+    </svg>
+    <div class="float legend">
+      <span><i style="background:var(--low)"></i>Low</span><span><i style="background:var(--medium)"></i>Medium</span>
+      <span><i class="High" style="background-color:var(--high)"></i>High</span>
+      <span><i style="background:var(--land);box-shadow:inset 0 0 0 1px var(--line-soft)"></i>Not included</span>
+      <span><svg viewBox="-6 -10 12 20" width="10" height="16" style="vertical-align:-3px;margin-right:5px"><path class="bolt" d="${BOLT}"></path></svg>Outage recorded</span>
+    </div>
+    <div class="float zoomctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button>
+      <button id="zreset" aria-label="Reset view" style="font-size:16px">&#8634;</button></div>
+    <div class="north" aria-hidden="true"><svg viewBox="0 0 36 36"><path d="M18 3 25 31 18 25 11 31Z" fill="none" stroke="currentColor" stroke-width="1.4"/>
+      <path d="M18 3 18 25 11 31Z" fill="currentColor"/></svg>N</div>
+    <div class="scale" id="scale" aria-hidden="true"><span id="scaleLabel"></span><div class="bar" id="scaleBar"></div></div>`;
+  setView();
+  wireMap();
+  new ResizeObserver(updateScale).observe($('map'));
+}
+
+function updateScale() {
+  const svg = $('svg');
+  if (!svg) return;
+  const r = svg.getBoundingClientRect();
+  if (!r.width) return;
+  const unitsPerPx = Math.max(VB.w / r.width, VB.h / r.height);
+  const kmPerPx = unitsPerPx * GEO.kmPerUnit;
+  const target = kmPerPx * 110;
+  const nice = [0.25, 0.5, 1, 2, 5, 10, 20, 50].reduce((a, b) => (Math.abs(b - target) < Math.abs(a - target) ? b : a));
+  $('scaleBar').style.width = (nice / kmPerPx) + 'px';
+  $('scaleLabel').textContent = nice < 1 ? (nice * 1000) + ' m' : nice + ' km';
+  // Barangay names: same size on screen at any zoom, shown only where the barangay is big enough.
+  const fs = 12;
+  $('labels').querySelectorAll('text').forEach((t) => {
+    const wPx = +t.dataset.w / unitsPerPx, hPx = +t.dataset.h / unitsPerPx;
+    const fits = wPx > t.textContent.length * fs * 0.55 + 8 && hPx > fs * 1.6;
+    t.style.display = fits ? '' : 'none';
+    t.setAttribute('font-size', (fs * unitsPerPx).toFixed(3));
+    t.setAttribute('stroke-width', (3 * unitsPerPx).toFixed(3));
+  });
+  // Outage bolts: fixed size on screen; sit above the name when the name is shown.
+  $('marks').querySelectorAll('path').forEach((b) => {
+    const t = [...$('labels').children].find((l) => l.textContent.toUpperCase() === b.dataset.name);
+    const up = t && t.style.display !== 'none' ? 21 * unitsPerPx : 0;
+    b.setAttribute('transform', `translate(${b.dataset.x} ${(+b.dataset.y - up).toFixed(2)}) scale(${(1.6 * unitsPerPx).toFixed(4)})`);
+  });
+}
+
+// Keep the view on the covered area: no zooming out past it, and its centre stays in view.
+function clampView() {
+  const home = GEO.home;
+  const cx = Math.min(home.x + home.w, Math.max(home.x, VB.x + VB.w / 2));
+  const cy = Math.min(home.y + home.h, Math.max(home.y, VB.y + VB.h / 2));
+  VB.x = cx - VB.w / 2;
+  VB.y = cy - VB.h / 2;
+}
+
+function setView() {
+  clampView();
+  $('svg').setAttribute('viewBox', `${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
+  updateScale();
+}
+
+function zoomAt(f, cx, cy) {
+  const w = Math.min(GEO.home.w, Math.max(GEO.W / 40, VB.w * f));
+  const g = w / VB.w;
+  VB = { x: cx - (cx - VB.x) * g, y: cy - (cy - VB.y) * g, w, h: VB.h * g };
+  setView('none');
+}
+
+function toSvg(svg, x, y) {
+  const pt = svg.createSVGPoint(); pt.x = x; pt.y = y;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+
+function wireMap() {
+  const svg = $('svg');
+  svg.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const p = toSvg(svg, e.clientX, e.clientY);
+    zoomAt(e.deltaY < 0 ? 1 / 1.25 : 1.25, p.x, p.y);
+  }, { passive: false });
+  let drag = null;
+  svg.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, vb: { ...VB }, moved: false }; svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    svg.classList.add('dragging');
+    const r = svg.getBoundingClientRect();
+    const s = Math.max(drag.vb.w / r.width, drag.vb.h / r.height);
+    VB = { ...drag.vb, x: drag.vb.x - dx * s, y: drag.vb.y - dy * s };
+    setView('none');
+  });
+  svg.addEventListener('pointerup', (e) => {
+    svg.classList.remove('dragging');
+    if (drag && !drag.moved) {
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const p = el && el.closest('path.linked');
+      if (p) select(p.dataset.rcs.split('|')[0]);
+    }
+    drag = null;
+  });
+  const mid = () => [VB.x + VB.w / 2, VB.y + VB.h / 2];
+  $('zin').onclick = () => zoomAt(1 / 1.5, ...mid());
+  $('zout').onclick = () => zoomAt(1.5, ...mid());
+  $('zreset').onclick = () => { VB = { ...GEO.home }; setView(); };
+}
+
+function paintMap() {
+  if (!GEO) return;
+  const byRc = {};
+  DAY.reclosers.forEach((r) => (byRc[r.recloser.toUpperCase()] = r));
+  const links = {};
+  MAP.coverage.forEach((c) => {
+    const r = byRc[c.recloser.toUpperCase()];
+    if (r) (links[c.barangay.toUpperCase()] = links[c.barangay.toUpperCase()] || []).push(r);
+  });
+  $('svg').querySelectorAll('path[data-i]').forEach((p) => {
+    const it = GEO.items[p.dataset.i];
+    const rs = it.island ? [] : (links[it.name.toUpperCase()] || []).slice().sort((a, b) => b.probability - a.probability);
+    p.classList.toggle('linked', rs.length > 0);
+    p.style.fill = rs.length ? MAPFILL[rs[0].risk] : '';
+    p.dataset.rcs = rs.map((r) => r.recloser).join('|');
+    const hit = rs.filter((r) => r.outcome).map((r) => nice(r.recloser));
+    p.dataset.tip = rs.length ? `${it.name}: ${rs.map((r) => nice(r.recloser) + ' ' + pct(r.probability)).join(', ')}` +
+        (hit.length ? ` (outage recorded: ${hit.join(', ')})` : '')
+      : it.island ? `${it.name} islands: not included` : `${it.name}: not included`;
+    if (!it.island) {
+      const bolt = $('marks').querySelector(`[data-name="${CSS.escape(it.name.toUpperCase())}"]`);
+      if (bolt) bolt.style.display = hit.length ? '' : 'none';
+    }
+  });
+  highlight();
+}
+
+function highlight() {
+  const svg = $('svg');
+  if (!svg) return;
+  const on = [];
+  svg.querySelectorAll('path[data-i]').forEach((p) => {
+    const sel = !!p.dataset.rcs && p.dataset.rcs.split('|').includes(PICK);
+    p.classList.toggle('on', sel);
+    if (sel) on.push(p);
+  });
+  const labels = $('labels');
+  on.forEach((p) => svg.insertBefore(p, labels));
+}
+
+document.addEventListener('mousemove', (e) => {
+  const t = e.target.closest && e.target.closest('[data-tip]');
+  const tip = $('tip');
+  if (!t || (e.buttons & 1)) { tip.style.display = 'none'; return; }
+  tip.textContent = t.dataset.tip;
+  tip.style.display = 'block';
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
+  tip.style.top = e.clientY + 14 + 'px';
+});
+
+function step(n) {
+  const i = DATES.indexOf($('date').value);
+  const j = Math.min(DATES.length - 1, Math.max(0, i + n));
+  if (j !== i) show(DATES[j], true);
+}
+
+(async function init() {
+  DATES = (await getJSON('/api/dates')).dates;
+  $('date').min = DATES[0];
+  $('date').max = DATES[DATES.length - 1];
+  $('date').onchange = (e) => e.target.value && show(e.target.value, true);
+  $('when').onclick = () => { try { $('date').showPicker(); } catch (e) { $('date').focus(); } };
+  $('prev').onclick = () => step(-1);
+  $('next').onclick = () => step(1);
+  $('examples').onchange = (e) => e.target.value && show(e.target.value);
+  $('help').onclick = () => $('about').showModal();
+  document.addEventListener('keydown', (e) => {
+    if (e.target.matches('input, select') || $('about').open) return;
+    if (e.key === 'ArrowLeft') step(-1);
+    if (e.key === 'ArrowRight') step(1);
+  });
+  MAP = await getJSON('/api/map').catch(() => ({ available: false }));
+  buildMap();
+  show(DATES.includes('2026-08-11') ? '2026-08-11' : DATES[DATES.length - 1]);
+})();
+</script>
+</body>
+</html>
